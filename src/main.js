@@ -139,6 +139,11 @@ ballMesh.castShadow = true; scene.add(ballMesh);
 const ballTrail = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 8), new THREE.MeshBasicMaterial({ color: '#f6ffb0', transparent: true, opacity: 0.0, depthWrite: false }));
 scene.add(ballTrail);
 
+// throw warning: a red ring under you and a red "!" over the defender who is about to throw at you
+const warnRing = new THREE.Mesh(new THREE.RingGeometry(0.46, 0.6, 32), new THREE.MeshBasicMaterial({ color: '#ff3b2f', transparent: true, opacity: 0, depthWrite: false }));
+warnRing.rotation.x = -Math.PI / 2; scene.add(warnRing);
+const bang = (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#ff3b2f'; g.font = 'bold 110px sans-serif'; g.textAlign = 'center'; g.fillText('!', 32, 104); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthTest: false })); sp.scale.set(0.35, 0.7, 1); sp.visible = false; scene.add(sp); return sp; })();
+
 // aim guide: dotted arc in front of the thrower
 const guideDots = [];
 const dotMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.8, depthWrite: false });
@@ -256,7 +261,7 @@ function updateHud() {
     if (game.playerAttacking) {
       if (me.eliminated) { hint = 'You are out. Your teammates are still rebuilding.'; }
       else if (me.carriedStone !== -1) hint = Math.hypot(me.pos.x, me.pos.z) < 1.45 ? (isTouch ? 'Tap STACK!' : `Press ${kb('E')} to stack!`) : 'Bring the stone to the ring';
-      else hint = isTouch ? 'Run to a stone · tap PICK · dodge the ball!' : `Run ${kb('WASD')} to a stone · ${kb('E')} pick up · dodge the ball!`;
+      else hint = isTouch ? 'Run to a stone · PICK · DODGE when you see the red ring' : `Run ${kb('WASD')} to a stone · ${kb('E')} pick up · ${kb('Space')} dodge when the red ring flashes`;
       role = 'Rebuild the pile · ' + game.active() + ' of 5 still in';
     } else {
       if (game.ball.heldBy === 0) hint = isTouch ? 'Turn with the stick · tap THROW at a runner' : `Turn ${kb('A')}${kb('D')} · ${kb('Space')} to throw at a runner`;
@@ -286,6 +291,7 @@ function handleEvents() {
       case 'pass': sfx.whoosh(0.35, 1.45, pan(game.ball.pos)); break;
       case 'catch': sfx.catch_(ev.human ? 1 : 0.6, pan(game.ball.pos)); break;
       case 'bounce': sfx.bounce(ev.v); break;
+      case 'dodge': sfx.whoosh(0.4, 1.7); spawnDust(game.attackers[0].pos, 6, 1.2, '#d8b98c', 0.22); break;
       case 'pickup': sfx.pickup(); break;
       case 'stack': sfx.stack(ev.n); if (ev.n >= 5) subText(ev.n === 6 ? 'One more stone!' : `${ev.n} of 7 stacked`, 1.4); break;
       case 'nothingNear': toast('No stone close enough'); break;
@@ -341,7 +347,7 @@ const pan = (p) => Math.max(-0.8, Math.min(0.8, p.x / 7));
 const camLook = new THREE.Vector3(0, 0.5, 0);
 const camPos = new THREE.Vector3(0, 6, 14);
 const camBack = new THREE.Vector3(0, 0, 1);
-let titleAngle = 0, snapCam = false, camSide = 1;
+let titleAngle = 0, snapCam = false, camSide = 1, outTime = 0;
 // Trees the camera must stay clear of (centre and foliage radius), and the lane's open space.
 const CAM_AVOID = [[-6.95, -6.4, 3.0], [6.4, 13.5, 2.7]];
 function keepCameraInLane(p) {
@@ -354,6 +360,7 @@ function keepCameraInLane(p) {
   return p;
 }
 function updateCamera(dt, rt) {
+  outTime = game.playerAttacking && game.attackers[0].eliminated && game.phase === 'scramble' ? outTime + dt : 0;
   const want = new THREE.Vector3(), look = new THREE.Vector3();
   let lerp = 4;
   if (!started) {
@@ -372,7 +379,11 @@ function updateCamera(dt, rt) {
     want.set(me.pos.x * 0.6, 5.5, me.pos.z - 7.5); look.set(me.pos.x * 0.3, 0.6, 2.5);
   } else {
     const me = game.playerAttacking ? game.attackers[0] : game.defenders[0];
-    if (game.playerAttacking && me.eliminated) { want.set(0, 11, 12); look.set(0, 0, 0); lerp = 2; }
+    if (game.playerAttacking && me.eliminated) {
+      // you're out: hold on the spot for a moment, then rise slowly from the same side (the view never turns)
+      if (outTime < 1.0) { want.copy(camPos); look.copy(camLook); }
+      else { want.set(0, 10, 12.5); look.set(0, 0, -1.5); lerp = 1.2; }
+    }
     else {
       // Always from the throwing-line end of the lane: the camera never swaps ends, so the controls
       // never flip under you.
@@ -429,6 +440,16 @@ function syncVisuals(t) {
   ballTrail.position.copy(b.pos).addScaledVector(b.vel, -0.03);
   ballTrail.material.opacity = b.thrown && speed > 6 ? 0.25 : 0;
   ballTrail.scale.setScalar(1 + speed * 0.04);
+
+  // throw warning
+  const meA = game.attackers[0];
+  const holder = b.heldBy >= 0 ? game.defenders[b.heldBy] : null;
+  const threatened = started && pa && game.phase === 'scramble' && !meA.eliminated && holder && holder.aimTarget === 0;
+  const urgency = threatened ? Math.min(1, Math.max(0.25, 1 - holder.holdTimer / 1.2)) : 0;
+  warnRing.material.opacity = threatened ? (0.35 + 0.5 * Math.abs(Math.sin(t * (6 + 10 * urgency)))) * (0.5 + urgency * 0.5) : 0;
+  warnRing.position.set(meA.pos.x, 0.03, meA.pos.z);
+  bang.visible = !!threatened;
+  if (threatened) { bang.position.set(holder.pos.x, 2.35 + Math.sin(t * 8) * 0.06, holder.pos.z); }
 
   // aim guide
   const aiming = started && game.phase === 'throw' && pa && !b.thrown;
@@ -509,4 +530,4 @@ function start() {
 }
 play.addEventListener('click', start);
 addEventListener('keydown', (e) => { if (!started && (e.code === 'Space' || e.code === 'Enter') && !play.disabled) { e.preventDefault(); start(); } });
-window.__game = game; window.__start = start; window.__applyTime = applyTime; window.__camera = camera;
+window.__warnOp = () => warnRing.material.opacity; window.__game = game; window.__start = start; window.__applyTime = applyTime; window.__camera = camera;

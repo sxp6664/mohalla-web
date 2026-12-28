@@ -45,7 +45,7 @@ function keepIn(p, r = 0.3) {
 const HEIGHTS = [0.085, 0.080, 0.075, 0.070, 0.065, 0.060, 0.055];
 const PALETTE = [[0.44, 0.41, 0.39], [0.74, 0.31, 0.19], [0.66, 0.27, 0.17], [0.52, 0.45, 0.40], [0.78, 0.35, 0.21], [0.62, 0.28, 0.18], [0.82, 0.40, 0.24]];
 
-function agent() { return { pos: V(), homePos: V(), yaw: 0, animPhase: 0, moveBlend: 0, throwAnim: 0, carriedStone: -1, eliminated: false, holdTimer: 0, actionTimer: 0, actionStone: -1, actionIsStack: false }; }
+function agent() { return { pos: V(), homePos: V(), yaw: 0, animPhase: 0, moveBlend: 0, throwAnim: 0, carriedStone: -1, eliminated: false, holdTimer: 0, actionTimer: 0, actionStone: -1, actionIsStack: false, dashTimer: 0, dodgeCd: 0, aimTarget: -1 }; }
 
 export class SaatThikri {
   constructor() {
@@ -217,8 +217,11 @@ export class SaatThikri {
       if (att.eliminated) { att.pos.set(-7.4, 0, -1.6 + a * 0.75); att.moveBlend = 0; continue; }
       if (this.playerAttacking && a === 0) {
         const m = inp.move, ml = Math.hypot(m.x, m.z);
+        // Dodge: a short burst of speed in the direction you're running, with a cooldown.
+        att.dashTimer = Math.max(0, att.dashTimer - dt); att.dodgeCd = Math.max(0, att.dodgeCd - dt);
+        if (inp.spaceJust && att.dodgeCd <= 0 && ml > 0.1) { att.dashTimer = 0.3; att.dodgeCd = 1.1; this.emit('dodge'); }
         if (ml > 0.001) {
-          const l = Math.min(1, ml), sp = (att.carriedStone !== -1 ? 4.35 : 4.95) * l;
+          const l = Math.min(1, ml), sp = (att.carriedStone !== -1 ? 4.35 : 4.95) * l * (att.dashTimer > 0 ? 2.2 : 1);
           att.pos.x += (m.x / ml) * sp * dt; att.pos.z += (m.z / ml) * sp * dt;
           att.yaw = Math.atan2(m.x, m.z);
           att.moveBlend = Math.min(1, att.moveBlend + dt * 7); att.animPhase += dt * 13.5 * l;
@@ -344,6 +347,7 @@ export class SaatThikri {
             const dd = def.pos.distanceTo(at.pos) + pr;
             if (dd < nd) { nd = dd; na = a; }
           }
+          def.aimTarget = na;
           if (na !== -1) { const to = this.attackers[na].pos.clone().sub(def.pos); def.yaw = Math.atan2(to.x, to.z); }
           if (def.holdTimer <= 0 && na !== -1 && this.scrambleTime >= C.NO_THROW_AFTER_SMASH) {
             const real = def.pos.distanceTo(this.attackers[na].pos);
@@ -352,7 +356,7 @@ export class SaatThikri {
               if (m === d) continue;
               for (let a = 0; a < TEAM; a++) { if (this.attackers[a].eliminated) continue; const dm = this.defenders[m].pos.distanceTo(this.attackers[a].pos); if (dm < bm) { bm = dm; mate = m; } }
             }
-            b.heldBy = -1; b.thrown = true; def.throwAnim = 1;
+            b.heldBy = -1; b.thrown = true; def.throwAnim = 1; def.aimTarget = -1;
             if (mate !== -1 && real > 3.8) {
               b.isPass = true; b.passTarget = mate; b.live = false;
               const aim = this.defenders[mate].pos.clone().add(V(0, 0.85, 0));
