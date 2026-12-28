@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Mohalla: Saat Thikri</title>
+<meta name="claude:search" content="A 3D browser game of Saat Thikri, the Indian street game also called Pitthu or Lagori. Throw a tennis ball to smash a pile of seven stones in a dusty Indian lane, then run to rebuild the pile while the other team tries to tag you out with the ball. Five-a-side against computer players, with golden-hour, afternoon and night lighting, keyboard and touch controls.">
+<meta name="description" content="Saat Thikri (Pitthu / Lagori), the Indian street game, playable in your browser. Smash the pile of seven stones, then rebuild it before you're tagged.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='14' y='44' width='36' height='8' rx='3' fill='%23b4532a'/%3E%3Crect x='17' y='35' width='30' height='8' rx='3' fill='%23c8663a'/%3E%3Crect x='20' y='26' width='24' height='8' rx='3' fill='%23a04a26'/%3E%3Ccircle cx='46' cy='16' r='7' fill='%23d8e04a'/%3E%3C/svg%3E">
+<style>
+  :root { --gold:#ffc94a; --chalk:#f4efe4; --ink:#1d140e; }
+  * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+  html, body { width:100%; height:100%; overflow:hidden; background:#1a120c; font-family:"Trebuchet MS", "Segoe UI", system-ui, sans-serif; color:var(--chalk); user-select:none; -webkit-user-select:none; touch-action:none; }
+  canvas#game { position:fixed; inset:0; width:100%; height:100%; display:block; }
+
+  /* ---------- HUD ---------- */
+  #hud { position:fixed; inset:0; pointer-events:none; }
+  #score { position:absolute; top:max(14px, env(safe-area-inset-top)); left:50%; transform:translateX(-50%); display:flex; gap:10px; align-items:center;
+    background:rgba(29,20,14,.55); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); border:1px solid rgba(255,255,255,.15); border-radius:14px; padding:8px 16px; font-weight:700; letter-spacing:.5px; }
+  #score .team { display:flex; align-items:center; gap:8px; font-size:15px; }
+  #score .num { font-size:24px; min-width:18px; text-align:center; }
+  #score .dot { width:12px; height:12px; border-radius:50%; }
+  #score .sep { opacity:.5; }
+  #role { position:absolute; top:calc(max(14px, env(safe-area-inset-top)) + 54px); left:50%; transform:translateX(-50%); font-size:13px; letter-spacing:2px; text-transform:uppercase; opacity:.9;
+    background:rgba(29,20,14,.45); padding:4px 12px; border-radius:20px; white-space:nowrap; }
+  #hint { position:absolute; bottom:max(18px, env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%); font-size:14px; background:rgba(29,20,14,.55); padding:8px 14px; border-radius:12px;
+    max-width:92vw; text-align:center; line-height:1.4; }
+  #hint kbd { background:rgba(255,255,255,.16); border:1px solid rgba(255,255,255,.25); border-bottom-width:2px; border-radius:5px; padding:0 6px; font-family:inherit; font-size:12px; }
+  #power { position:absolute; right:max(26px, env(safe-area-inset-right)); top:50%; transform:translateY(-50%); width:18px; height:210px; border-radius:10px; background:rgba(29,20,14,.55);
+    border:1px solid rgba(255,255,255,.25); overflow:hidden; display:none; }
+  #power .fill { position:absolute; bottom:0; left:0; right:0; height:50%; background:linear-gradient(to top, #57c26a, #ffd34a 60%, #ff5a36); }
+  #power .sweet { position:absolute; left:0; right:0; bottom:38%; height:26%; border-top:2px dashed rgba(255,255,255,.75); border-bottom:2px dashed rgba(255,255,255,.75); }
+  #power .label { position:absolute; top:-22px; left:50%; transform:translateX(-50%); font-size:11px; letter-spacing:1px; }
+  #throws { position:absolute; left:max(18px, env(safe-area-inset-left)); top:max(16px, env(safe-area-inset-top)); display:flex; gap:6px; align-items:center; font-size:12px; letter-spacing:1px;
+    background:rgba(29,20,14,.45); padding:6px 10px; border-radius:12px; }
+  #throws i { display:inline-block; width:12px; height:12px; border-radius:50%; background:#d8e04a; box-shadow:inset 0 -2px 0 rgba(0,0,0,.25); }
+  #throws i.used { background:rgba(255,255,255,.18); box-shadow:none; }
+  #stack { position:absolute; right:max(18px, env(safe-area-inset-right)); top:max(16px, env(safe-area-inset-top)); font-size:12px; letter-spacing:1px; background:rgba(29,20,14,.45); padding:6px 10px; border-radius:12px; display:flex; gap:4px; align-items:flex-end; }
+  #stack b { display:inline-block; width:8px; border-radius:2px; background:rgba(255,255,255,.18); }
+  #stack b.on { background:#d0703c; }
+  #big { position:absolute; top:34%; left:50%; transform:translate(-50%,-50%) scale(1); font-size:clamp(44px, 9vw, 96px); font-weight:900; letter-spacing:2px; white-space:nowrap;
+    text-shadow:0 4px 0 rgba(0,0,0,.35), 0 0 30px rgba(0,0,0,.35); opacity:0; -webkit-text-stroke:2px rgba(40,20,10,.55); }
+  #big.show { animation:pop 1.2s ease-out forwards; }
+  @keyframes pop { 0%{opacity:0; transform:translate(-50%,-50%) scale(.4) rotate(-6deg);} 12%{opacity:1; transform:translate(-50%,-50%) scale(1.18) rotate(2deg);} 22%{transform:translate(-50%,-50%) scale(1) rotate(0);} 80%{opacity:1;} 100%{opacity:0; transform:translate(-50%,-62%) scale(1);} }
+  #sub { position:absolute; top:calc(34% + 64px); left:50%; transform:translateX(-50%); font-size:16px; opacity:0; transition:opacity .3s; background:rgba(29,20,14,.6); padding:6px 14px; border-radius:10px; white-space:nowrap; }
+  #sub.show { opacity:1; }
+  #fps { position:absolute; left:10px; bottom:10px; font:12px monospace; opacity:.75; display:none; }
+  #toast { position:absolute; top:calc(max(14px, env(safe-area-inset-top)) + 90px); left:50%; transform:translateX(-50%); font-size:13px; background:rgba(29,20,14,.7); padding:6px 12px; border-radius:10px; opacity:0; transition:opacity .25s; }
+  #toast.show { opacity:1; }
+  #vignette { position:fixed; inset:0; pointer-events:none; box-shadow:inset 0 0 140px rgba(20,8,0,.55); }
+  #flash { position:fixed; inset:0; pointer-events:none; background:#fff3d6; opacity:0; }
+
+  /* ---------- Title ---------- */
+  #title { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:24px;
+    background:radial-gradient(ellipse at center, rgba(20,12,6,.15) 0%, rgba(20,12,6,.72) 75%); transition:opacity .6s; }
+  #title.hide { opacity:0; pointer-events:none; }
+  #title .kicker { letter-spacing:6px; font-size:13px; text-transform:uppercase; color:var(--gold); }
+  #title h1 { font-size:clamp(48px, 10vw, 104px); line-height:.95; margin:8px 0 2px; font-weight:900; letter-spacing:1px; text-shadow:0 6px 0 rgba(0,0,0,.3); }
+  #title h1 span { color:var(--gold); }
+  #title .tag { font-size:clamp(15px, 2.2vw, 19px); opacity:.92; max-width:560px; margin:10px auto 22px; line-height:1.45; }
+  #play { pointer-events:auto; font:inherit; font-size:22px; font-weight:800; letter-spacing:3px; color:var(--ink); background:linear-gradient(#ffd863, #f0a830); border:none; border-radius:16px;
+    padding:16px 54px; cursor:pointer; box-shadow:0 6px 0 #a5641a, 0 12px 30px rgba(0,0,0,.4); transition:transform .08s; }
+  #play:active { transform:translateY(4px); box-shadow:0 2px 0 #a5641a; }
+  #play:disabled { filter:grayscale(.7); opacity:.7; cursor:wait; }
+  #loading { margin-top:14px; font-size:13px; opacity:.8; letter-spacing:1px; min-height:18px; }
+  #rules { margin-top:22px; display:grid; grid-template-columns:repeat(3, minmax(0, 190px)); gap:12px; }
+  #rules div { background:rgba(29,20,14,.55); border:1px solid rgba(255,255,255,.12); border-radius:12px; padding:10px 12px; font-size:13px; line-height:1.4; text-align:left; }
+  #rules b { color:var(--gold); display:block; font-size:12px; letter-spacing:1.5px; margin-bottom:3px; }
+  #keys { margin-top:16px; font-size:12px; opacity:.75; line-height:1.7; }
+  #keys kbd { background:rgba(255,255,255,.14); border:1px solid rgba(255,255,255,.25); border-bottom-width:2px; border-radius:4px; padding:0 5px; font-family:inherit; }
+  #credit { position:fixed; bottom:max(10px, env(safe-area-inset-bottom)); left:0; right:0; text-align:center; font-size:11px; opacity:.6; }
+  #credit a { color:inherit; }
+  @media (max-width:640px) { #rules { grid-template-columns:1fr; max-width:320px; } #keys { display:none; } }
+  @media (max-height:520px) {
+    #title { justify-content:flex-start; padding-top:max(14px, env(safe-area-inset-top)); overflow:auto; }
+    #title h1 { font-size:clamp(36px, 8vw, 60px); margin:4px 0 0; }
+    #title .tag { font-size:14px; margin:6px auto 10px; }
+    #play { font-size:18px; padding:12px 44px; }
+    #loading { margin-top:8px; }
+    #rules { margin-top:10px; grid-template-columns:repeat(3, minmax(0, 180px)); gap:8px; }
+    #rules div { font-size:11.5px; padding:7px 9px; }
+    #keys, #credit { display:none; }
+  }
+
+  /* ---------- Touch controls ---------- */
+  #touch { position:fixed; inset:0; pointer-events:none; display:none; }
+  body.touch.playing #touch { display:block; }
+  #stick { position:absolute; left:max(22px, env(safe-area-inset-left)); bottom:max(26px, env(safe-area-inset-bottom)); width:140px; height:140px; border-radius:50%;
+    background:rgba(255,255,255,.08); border:2px solid rgba(255,255,255,.25); pointer-events:auto; }
+  #knob { position:absolute; left:50%; top:50%; width:62px; height:62px; margin:-31px 0 0 -31px; border-radius:50%; background:rgba(255,255,255,.35); border:2px solid rgba(255,255,255,.6); }
+  .tbtn { position:absolute; pointer-events:auto; border-radius:50%; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:13px; letter-spacing:1px; color:var(--ink);
+    box-shadow:0 5px 0 rgba(0,0,0,.35); }
+  #btnA { right:max(26px, env(safe-area-inset-right)); bottom:max(40px, env(safe-area-inset-bottom)); width:96px; height:96px; background:radial-gradient(circle at 35% 30%, #ffe28a, #f0a830); }
+  #btnB { right:calc(max(26px, env(safe-area-inset-right)) + 108px); bottom:max(24px, env(safe-area-inset-bottom)); width:72px; height:72px; background:radial-gradient(circle at 35% 30%, #c9f2d2, #57c26a); }
+  .tbtn.down { transform:translateY(3px); box-shadow:0 2px 0 rgba(0,0,0,.35); }
+  body.touch #hint { bottom:auto; top:calc(max(14px, env(safe-area-inset-top)) + 92px); font-size:12px; }
+  body.touch #power { right:auto; left:max(26px, env(safe-area-inset-left)); top:38%; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js" } }
+</script>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="vignette"></div>
+<div id="flash"></div>
+
+<div id="hud" style="display:none">
+  <div id="throws">THROWS <i></i><i></i><i></i></div>
+  <div id="stack">PILE <b></b><b></b><b></b><b></b><b></b><b></b><b></b></div>
+  <div id="score">
+    <div class="team"><span class="dot" style="background:#f4f1ea"></span>YOU <span class="num" id="sYou">0</span></div>
+    <span class="sep">–</span>
+    <div class="team"><span class="num" id="sCpu">0</span> CPU <span class="dot" style="background:#c8382a"></span></div>
+  </div>
+  <div id="role"></div>
+  <div id="power"><span class="label">POWER</span><div class="sweet"></div><div class="fill"></div></div>
+  <div id="big"></div>
+  <div id="sub"></div>
+  <div id="toast"></div>
+  <div id="hint"></div>
+  <div id="fps"></div>
+</div>
+
+<div id="touch">
+  <div id="stick"><div id="knob"></div></div>
+  <div class="tbtn" id="btnA">THROW</div>
+  <div class="tbtn" id="btnB">PICK</div>
+</div>
+
+<div id="title">
+  <div class="kicker">Mohalla · street games of India</div>
+  <h1>SAAT <span>THIKRI</span></h1>
+  <div class="tag">Also called Pitthu or Lagori. Smash a pile of seven stones with a ball, then rebuild it before the other team tags you out.</div>
+  <button id="play" disabled>PLAY</button>
+  <div id="loading">building the lane…</div>
+  <div id="rules">
+    <div><b>1 · THROW</b>You get 3 throws from the chalk line. Hold to charge, release to smash the pile.</div>
+    <div><b>2 · SCRAMBLE</b>Grab the scattered stones and stack all 7 in the ring. Shout "Pitthu!"</div>
+    <div><b>3 · DODGE</b>Defenders throw the ball at you. Hit = out. All out, and the round is theirs.</div>
+  </div>
+  <div id="keys">
+    <kbd>WASD</kbd> move / aim · <kbd>Space</kbd> hold to charge, release to throw · <kbd>E</kbd> pick up / stack · drag to aim<br>
+    <kbd>T</kbd> time of day · <kbd>G</kbd> quality · <kbd>M</kbd> sound · <kbd>F</kbd> FPS · <kbd>R</kbd> restart match
+  </div>
+</div>
+<div id="credit">Built by <a href="https://github.com/sxp6664" target="_blank" rel="noopener">Shrey Patel</a> · a browser port of <a href="https://github.com/sxp6664/mohalla-engine" target="_blank" rel="noopener">Mohalla</a>, a C++ / Vulkan engine</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
