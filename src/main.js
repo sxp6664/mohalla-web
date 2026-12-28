@@ -160,7 +160,7 @@ function spawnDust(at, count, speed, color, size = 0.25) {
 
 // ---------------------------------------------------------------- input
 const keys = new Set();
-let spaceWas = false, eWas = false, aimDx = 0, aimDy = 0, needRelease = false;
+let spaceWas = false, eWas = false, aimDx = 0, aimDy = 0, needRelease = false, ctrlYaw = null;
 const stick = { x: 0, z: 0, active: false };
 let touchA = false, touchB = false;
 addEventListener('keydown', (e) => {
@@ -215,8 +215,11 @@ function readInput() {
   if (s.move) { mx += s.move.x; mz += s.move.z; }
   if (stick.active) { mx += stick.x; mz += stick.z; }
   // movement is relative to the camera, so "up" on the stick always runs away from the camera
-  const camYaw = Math.atan2(camera.position.x - camLook.x, camera.position.z - camLook.z);
-  const c = Math.cos(camYaw), sn = Math.sin(camYaw);
+  // While a direction is held, keep the mapping it started with, even if the camera turns meanwhile
+  // (e.g. when the throws end and the scramble camera takes over). It updates when you let go.
+  const held = Math.abs(mx) + Math.abs(mz) > 0.05;
+  if (!held || ctrlYaw === null) ctrlYaw = Math.atan2(camera.position.x - camLook.x, camera.position.z - camLook.z);
+  const c = Math.cos(ctrlYaw), sn = Math.sin(ctrlYaw);
   inp.move.x = mx * c + mz * sn; inp.move.z = -mx * sn + mz * c;
   inp.aimKeys.x = mx; inp.aimKeys.y = -mz;
   inp.turn = mx;
@@ -371,11 +374,10 @@ function updateCamera(dt, rt) {
     const me = game.playerAttacking ? game.attackers[0] : game.defenders[0];
     if (game.playerAttacking && me.eliminated) { want.set(0, 11, 12); look.set(0, 0, 0); lerp = 2; }
     else {
-      // Broadcast-style: the camera stays in the lane behind you, looking along it, and swaps ends
-      // when you cross the pile (with some slack, so it doesn't flip back and forth at the middle).
-      if (me.pos.z < -1.5) camSide = -1; else if (me.pos.z > 1.5) camSide = 1;
-      want.set(me.pos.x * 0.45, 6.0, me.pos.z + camSide * 6.6);
-      look.set(me.pos.x * 0.85, 0.6, me.pos.z - camSide * 1.2);
+      // Always from the throwing-line end of the lane: the camera never swaps ends, so the controls
+      // never flip under you.
+      want.set(me.pos.x * 0.45, 6.2, me.pos.z + 6.8);
+      look.set(me.pos.x * 0.85, 0.6, me.pos.z - 1.4);
       lerp = 5;
     }
   }
