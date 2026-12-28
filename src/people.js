@@ -134,6 +134,19 @@ function animate(p, s) {
   }
   if (crouch > 0.01) for (const a of p.arms) { a.upper.rotation.x = -0.9 * crouch; a.fore.rotation.x = -0.3; }
 
+  if (s.ready && run < 0.2) {   // defender's ready stance: knees bent, hands out, weight shifting
+    const shift = Math.sin(t * 2.6 + p.t);
+    p.body.position.x = shift * 0.05; p.body.position.y -= 0.08;
+    for (const l of p.legs) { l.hip.rotation.x -= 0.35; l.knee.rotation.x += 0.6; l.hip.rotation.z = l.side * 0.16; }
+    p.spine.rotation.x += 0.3; p.spine.rotation.z = shift * 0.05;
+    for (const a of p.arms) { a.upper.rotation.set(-0.75, 0, a.side * 0.35); a.fore.rotation.set(-0.7, 0, 0); }
+  }
+  if (s.clap && run < 0.2) {    // waiting teammates clap and bounce
+    const c = Math.max(0, Math.sin(t * 7 + p.t * 3));
+    p.body.position.y += c * 0.025;
+    for (const a of p.arms) { a.upper.rotation.set(-1.2, 0, -a.side * (0.25 + c * 0.35)); a.fore.rotation.set(-1.3, 0, 0); }
+    p.head.rotation.y = Math.sin(t * 0.9 + p.t) * 0.25;
+  }
   if (s.carry) {   // both hands hold a stone in front of the chest
     for (const a of p.arms) { a.upper.rotation.set(-1.0, 0, -a.side * 0.25); a.fore.rotation.set(-1.0, 0, 0); }
   }

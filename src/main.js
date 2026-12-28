@@ -343,7 +343,7 @@ let titleAngle = 0, snapCam = false, camSide = 1;
 const CAM_AVOID = [[-6.95, -6.4, 3.0], [6.4, 13.5, 2.7]];
 function keepCameraInLane(p) {
   p.x = Math.max(-5.3, Math.min(5.3, p.x));
-  p.z = Math.max(-16, Math.min(18.5, p.z));
+  p.z = Math.max(-17, Math.min(18.5, p.z));
   for (const [tx, tz, r] of CAM_AVOID) {
     const dx = p.x - tx, dz = p.z - tz, d = Math.hypot(dx, dz);
     if (d < r && p.y < 7) { const k = (r - d) / Math.max(d, 0.01); p.x += dx * k; p.z += dz * k; p.x = Math.max(-5.3, Math.min(5.3, p.x)); }
@@ -397,11 +397,11 @@ function syncVisuals(t) {
     const a = game.attackers[i], va = attackersVis[i];
     va.root.position.set(a.pos.x, 0, a.pos.z); va.root.rotation.y = a.yaw;
     const isThrower = game.phase === 'throw' && i === game.thrower;
-    va.pose({ time: t, phase: a.animPhase, blend: a.moveBlend, throwAnim: isThrower ? a.throwAnim : 0, holdBall: isThrower && !game.ball.thrown, charge: game.charging ? (game.power - 0.3) / 0.7 : 0, carry: a.carriedStone !== -1, crouch: a.actionTimer > 0 && game.phase === 'scramble' ? 0.8 : 0, sit: a.eliminated });
-    if (a.eliminated) va.root.position.set(-7.0, 0.3, a.pos.z), va.root.rotation.y = Math.PI / 2;
+    va.pose({ time: t, clap: game.phase === 'throw' && !isThrower && !a.eliminated, phase: a.animPhase, blend: a.moveBlend, throwAnim: isThrower ? a.throwAnim : 0, holdBall: isThrower && !game.ball.thrown, charge: game.charging ? (game.power - 0.3) / 0.7 : 0, carry: a.carriedStone !== -1, crouch: a.actionTimer > 0 && game.phase === 'scramble' ? 0.8 : 0, sit: a.eliminated });
+    if (a.eliminated) va.root.position.set(-7.45, 0.3, a.pos.z), va.root.rotation.y = Math.PI / 2;
     const d = game.defenders[i], vd = defendersVis[i];
     vd.root.position.set(d.pos.x, 0, d.pos.z); vd.root.rotation.y = d.yaw;
-    vd.pose({ time: t, phase: d.animPhase, blend: d.moveBlend, throwAnim: d.throwAnim, holdBall: game.ball.heldBy === i });
+    vd.pose({ time: t, ready: game.ball.heldBy !== i && d.throwAnim <= 0, phase: d.animPhase, blend: d.moveBlend, throwAnim: d.throwAnim, holdBall: game.ball.heldBy === i });
     if (va.ring) va.ring.visible = !a.eliminated;
   }
   const me = pa ? teamA[0] : teamA[0];

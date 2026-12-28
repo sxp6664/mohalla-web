@@ -22,7 +22,26 @@ export const C = {
 C.AIM_ASSIST_ANGLE = 0.16;
 
 const TEAM = 5;
-const ARENA_X = 6.5, ZMIN = -6.8, ZMAX = 6.8;
+// The field runs to the drains on both sides and further along the lane than in the C++ build, with
+// the lane's props (tree, charpai, scooter, poles, spectators' steps) as solid obstacles.
+export const ARENA_X = 7.0, ZMIN = -9.5, ZMAX = 8.6;
+export const OBSTACLES = [   // x, z, radius
+  [-6.95, -6.4, 0.5],          // neem tree
+  [-6.95, 2.0, 0.55], [-6.95, 2.8, 0.55], [-6.95, 3.6, 0.55],   // charpai
+  [6.95, 3.2, 0.6],            // scooter
+  [-6.9, -12, 0.25], [6.9, -6, 0.25], [-6.9, 2, 0.25], [6.9, 9, 0.25],   // electric poles
+  [-6.95, -3.3, 0.45], [-6.95, -2.6, 0.45], [6.95, 0.6, 0.45], [6.95, 6.9, 0.45], [-6.95, 6.2, 0.45], [6.95, -6.5, 0.45],   // steps
+  [-6.4, 8.6, 0.8], [-6.25, 9.6, 0.8],   // auto-rickshaw
+  [-6.85, -1.3, 0.4], [6.95, -3.6, 0.3], [-7.05, -9.5, 0.35],   // bricks, bucket, tyre
+];
+function keepIn(p, r = 0.3) {
+  p.x = clamp(p.x, -ARENA_X, ARENA_X); p.z = clamp(p.z, ZMIN, ZMAX);
+  for (const [ox, oz, or] of OBSTACLES) {
+    const dx = p.x - ox, dz = p.z - oz, d = Math.hypot(dx, dz), m = or + r;
+    if (d < m) { const k = d > 1e-4 ? (m - d) / d : 1; p.x += dx * k; p.z += dz * (d > 1e-4 ? k : 0) + (d > 1e-4 ? 0 : m); }
+  }
+  p.x = clamp(p.x, -ARENA_X, ARENA_X); p.z = clamp(p.z, ZMIN, ZMAX);
+}
 const HEIGHTS = [0.085, 0.080, 0.075, 0.070, 0.065, 0.060, 0.055];
 const PALETTE = [[0.44, 0.41, 0.39], [0.74, 0.31, 0.19], [0.66, 0.27, 0.17], [0.52, 0.45, 0.40], [0.78, 0.35, 0.21], [0.62, 0.28, 0.18], [0.82, 0.40, 0.24]];
 
@@ -172,7 +191,7 @@ export class SaatThikri {
         me.yaw = Math.atan2(m.x, m.z);
         me.moveBlend = Math.min(1, me.moveBlend + dt * 6); me.animPhase += dt * 12;
       } else me.moveBlend = Math.max(0, me.moveBlend - dt * 6);
-      me.pos.x = clamp(me.pos.x, -ARENA_X, ARENA_X); me.pos.z = clamp(me.pos.z, ZMIN, ZMAX);
+      keepIn(me.pos);
     }
     if (b.thrown) {
       this.throwTimer += dt;
@@ -195,7 +214,7 @@ export class SaatThikri {
     // ---- attackers ----
     for (let a = 0; a < TEAM; a++) {
       const att = this.attackers[a];
-      if (att.eliminated) { att.pos.set(-6.2, 0, -2.5 + a * 1.1); att.moveBlend = 0; continue; }
+      if (att.eliminated) { att.pos.set(-7.4, 0, -1.6 + a * 0.75); att.moveBlend = 0; continue; }
       if (this.playerAttacking && a === 0) {
         const m = inp.move, ml = Math.hypot(m.x, m.z);
         if (ml > 0.001) {
@@ -204,7 +223,7 @@ export class SaatThikri {
           att.yaw = Math.atan2(m.x, m.z);
           att.moveBlend = Math.min(1, att.moveBlend + dt * 7); att.animPhase += dt * 13.5 * l;
         } else att.moveBlend = Math.max(0, att.moveBlend - dt * 7);
-        att.pos.x = clamp(att.pos.x, -ARENA_X, ARENA_X); att.pos.z = clamp(att.pos.z, ZMIN, ZMAX);
+        keepIn(att.pos);
         if (inp.eJust) {
           if (att.carriedStone === -1) {
             let best = 1.45, bs = -1;
@@ -280,7 +299,7 @@ export class SaatThikri {
           att.pos.addScaledVector(mv, sp * dt); att.yaw = Math.atan2(mv.x, mv.z);
           att.moveBlend = Math.min(1, att.moveBlend + dt * 6); att.animPhase += dt * 10.5;
         } else att.moveBlend = Math.max(0, att.moveBlend - dt * 6);
-        att.pos.x = clamp(att.pos.x, -ARENA_X, ARENA_X); att.pos.z = clamp(att.pos.z, ZMIN, ZMAX);
+        keepIn(att.pos);
       }
       if (att.carriedStone !== -1) { this.stones[att.carriedStone].pos.copy(att.pos).y += 1.24; this.stones[att.carriedStone].rot.set(0, att.yaw, 0); }
       if (this.phase !== 'scramble') return;
@@ -379,7 +398,7 @@ export class SaatThikri {
             def.moveBlend = Math.min(1, def.moveBlend + dt * 6.5); def.animPhase += dt * 12;
           } else def.moveBlend = Math.max(0, def.moveBlend - dt * 6.5);
         }
-        def.pos.x = clamp(def.pos.x, -ARENA_X, ARENA_X); def.pos.z = clamp(def.pos.z, ZMIN, ZMAX);
+        keepIn(def.pos);
         // catch: closest approach of the ball since last step
         const b0x = this.ballPrev.x, b0z = this.ballPrev.z, sx = b.pos.x - b0x, sz = b.pos.z - b0z;
         const ss = sx * sx + sz * sz;
@@ -421,6 +440,7 @@ export class SaatThikri {
           if (b.vel.length() < 1.3) { b.live = false; b.isPass = false; }
         }
         b.pos.x = clamp(b.pos.x, -ARENA_X, ARENA_X); b.pos.z = clamp(b.pos.z, ZMIN, ZMAX);
+        if (b.pos.y < 1.0) keepIn(b.pos, 0.05);
         if (b.live && this.phase === 'scramble') {
           for (let a = 0; a < TEAM; a++) {
             const att = this.attackers[a]; if (att.eliminated) continue;
@@ -470,6 +490,7 @@ export class SaatThikri {
           s.rot.x *= Math.pow(0.85, fr); s.rot.z *= Math.pow(0.85, fr);
         }
         s.pos.x = clamp(s.pos.x, -ARENA_X + 0.4, ARENA_X - 0.4); s.pos.z = clamp(s.pos.z, ZMIN + 0.4, ZMAX - 0.4);
+        if (s.pos.y < 0.6) keepIn(s.pos, 0.05);   // never settle inside a prop, where no one can reach it
         for (let j = 0; j < 7; j++) {
           if (i === j || this.carried(j)) continue;
           const o = this.stones[j];
