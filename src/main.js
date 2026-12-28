@@ -318,8 +318,9 @@ function handleEvents() {
         if (txt === 'PITTHU!') spawnDust(new THREE.Vector3(0, 0, 0), 20, 2, '#ffd34a', 0.3);
         break;
       }
-      case 'newRound': if (started) { sfx.whistle(0.6); subText(game.playerAttacking ? 'Your team attacks: 3 throws to smash the pile' : 'Your team defends: stop them rebuilding', 2.5); } break;
-      case 'nextThrower': subText(`Missed! Throw ${game.thrower + 1} of 3`, 1.8); break;
+      case 'newRound': needRelease = true; if (started) { sfx.whistle(0.6); subText(game.playerAttacking ? 'Your team attacks: 3 throws to smash the pile' : 'Your team defends: stop them rebuilding', 2.5); } break;
+      case 'rematch': needRelease = true; break;
+      case 'nextThrower': needRelease = true; subText(`Missed! Throw ${game.thrower + 1} of 3`, 1.8); break;
     }
   }
   game.events.length = 0;

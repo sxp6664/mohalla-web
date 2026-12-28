@@ -81,6 +81,7 @@ export class SaatThikri {
     }
     this.thrower = 0; this.phase = 'throw'; this.banner = '';
     this.lineup();
+    this.waitRelease = true;   // the press that started this round must be let go before it can charge a throw
     this.emit('newRound');
   }
   reset() {
@@ -138,7 +139,8 @@ export class SaatThikri {
       this.aimYaw = clamp(this.aimYaw, -0.55, 0.55);
       this.aimPitch = clamp(this.aimPitch, -0.24, 0.34);
       th.yaw = Math.PI - (this.aimYaw + sway);
-      if (inp.space) {
+      if (!inp.space) this.waitRelease = false;
+      if (inp.space && !this.waitRelease) {
         this.charging = true;
         this.power += this.chargeDir * 0.95 * dt;
         if (this.power >= 1) { this.power = 1; this.chargeDir = -1; }
@@ -180,7 +182,7 @@ export class SaatThikri {
         this.emit('scramble');
       } else if (this.throwTimer > 2.2 && this.stacked() === 7) {
         this.thrower++;
-        if (this.thrower < 3) { this.lineup(); this.emit('nextThrower'); }
+        if (this.thrower < 3) { this.lineup(); this.waitRelease = true; this.emit('nextThrower'); }
         else this.endRound(false, 'ALL 3 THROWERS MISSED');
       }
     }
