@@ -338,7 +338,18 @@ const pan = (p) => Math.max(-0.8, Math.min(0.8, p.x / 7));
 const camLook = new THREE.Vector3(0, 0.5, 0);
 const camPos = new THREE.Vector3(0, 6, 14);
 const camBack = new THREE.Vector3(0, 0, 1);
-let titleAngle = 0, snapCam = false;
+let titleAngle = 0, snapCam = false, camSide = 1;
+// Trees the camera must stay clear of (centre and foliage radius), and the lane's open space.
+const CAM_AVOID = [[-6.95, -6.4, 3.0], [6.4, 13.5, 2.7]];
+function keepCameraInLane(p) {
+  p.x = Math.max(-5.3, Math.min(5.3, p.x));
+  p.z = Math.max(-16, Math.min(18.5, p.z));
+  for (const [tx, tz, r] of CAM_AVOID) {
+    const dx = p.x - tx, dz = p.z - tz, d = Math.hypot(dx, dz);
+    if (d < r && p.y < 7) { const k = (r - d) / Math.max(d, 0.01); p.x += dx * k; p.z += dz * k; p.x = Math.max(-5.3, Math.min(5.3, p.x)); }
+  }
+  return p;
+}
 function updateCamera(dt, rt) {
   const want = new THREE.Vector3(), look = new THREE.Vector3();
   let lerp = 4;
@@ -360,15 +371,15 @@ function updateCamera(dt, rt) {
     const me = game.playerAttacking ? game.attackers[0] : game.defenders[0];
     if (game.playerAttacking && me.eliminated) { want.set(0, 11, 12); look.set(0, 0, 0); lerp = 2; }
     else {
-      const from = new THREE.Vector3(me.pos.x, 0, me.pos.z);
-      if (from.length() > 1.2) camBack.lerp(from.clone().normalize(), Math.min(1, dt * 1.2));
-      else camBack.lerp(new THREE.Vector3(0, 0, 1), Math.min(1, dt * 0.5));
-      camBack.normalize();
-      want.copy(me.pos).addScaledVector(camBack, 6.8); want.y = 5.6;
-      look.copy(me.pos).lerp(new THREE.Vector3(0, 0, 0), 0.3); look.y = 0.6;
+      // Broadcast-style: the camera stays in the lane behind you, looking along it, and swaps ends
+      // when you cross the pile (with some slack, so it doesn't flip back and forth at the middle).
+      if (me.pos.z < -1.5) camSide = -1; else if (me.pos.z > 1.5) camSide = 1;
+      want.set(me.pos.x * 0.45, 6.0, me.pos.z + camSide * 6.6);
+      look.set(me.pos.x * 0.85, 0.6, me.pos.z - camSide * 1.2);
       lerp = 5;
     }
   }
+  if (started) keepCameraInLane(want);
   const k = snapCam ? 1 : 1 - Math.exp(-lerp * dt);
   snapCam = false;
   camPos.lerp(want, k); camLook.lerp(look, k);
